@@ -1,0 +1,47 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/fraud_db
+    username: postgres
+    # Password updated to match local Docker / dev environment
+    password: password
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      # Use 'validate' once the schema is stable and Flyway owns all DDL changes.
+      # Switch to 'none' in staging/production where Flyway runs as a separate step.
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+        default_schema: fraud_service
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    schemas: fraud_service
+    baseline-on-migrate: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ''
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+
+server:
+  port: 8081
