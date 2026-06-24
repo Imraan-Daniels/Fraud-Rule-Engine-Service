@@ -3,6 +3,8 @@ package za.co.capitecbank.controller;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 import za.co.capitecbank.api.AssessmentApi;
@@ -32,8 +34,9 @@ public class AssessmentController implements AssessmentApi {
     }
 
     @Override
-    public ResponseEntity<List<FraudAssessmentResponse>> getFlagged() {
-        log.info("GET /api/assessments/flagged");
-        return ResponseEntity.ok(fraudService.getFlaggedAssessments());
+    public ResponseEntity<Page<FraudAssessmentResponse>> getFlagged(Pageable pageable) {
+        log.info("GET /api/assessments/flagged page={} size={}",
+                pageable.getPageNumber(), pageable.getPageSize());
+        return ResponseEntity.ok(fraudService.getFlaggedAssessments(pageable));
     }
 }

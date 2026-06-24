@@ -19,6 +19,12 @@ import za.co.capitecbank.scoring.ScoringEngine;
 import za.co.capitecbank.scoring.ScoringEngine.ScoringContext;
 import za.co.capitecbank.scoring.ScoringEngine.ScoringResult;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+
 import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneOffset;
@@ -222,12 +228,21 @@ public class FraudService {
     // -------------------------------------------------------------------------
 
     @Transactional(readOnly = true)
-    public List<FraudAssessmentResponse> getFlaggedAssessments() {
-        return fraudResultRepository
-                .findByDecisionIn(List.of(
+    public Page<FraudAssessmentResponse> getFlaggedAssessments(Pageable pageable) {
+        // Always sort by evaluatedAt descending — latest flagged transaction first.
+        // Caller-supplied sort is overridden to ensure consistent ordering.
+        Pageable sortedPageable = PageRequest.of(
+                pageable.getPageNumber(),
+                pageable.getPageSize(),
+                Sort.by(Sort.Direction.DESC, "evaluatedAt"));
+
+        Page<FraudResult> page = fraudResultRepository.findByDecisionIn(
+                List.of(
                         za.co.capitecbank.enums.Decision.FLAG,
-                        za.co.capitecbank.enums.Decision.BLOCK))
-                .stream()
+                        za.co.capitecbank.enums.Decision.BLOCK),
+                sortedPageable);
+
+        List<FraudAssessmentResponse> content = page.getContent().stream()
                 .map(fr -> {
                     Transaction tx = fr.getTransaction();
                     return buildResponse(fr, tx, tx.getProduct(),
@@ -236,6 +251,8 @@ public class FraudService {
                             fr.getWhitelistedRules());
                 })
                 .collect(Collectors.toList());
+
+        return new PageImpl<>(content, sortedPageable, page.getTotalElements());
     }
 
     // -------------------------------------------------------------------------

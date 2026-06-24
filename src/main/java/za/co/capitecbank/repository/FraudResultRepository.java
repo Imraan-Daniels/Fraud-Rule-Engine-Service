@@ -1,5 +1,7 @@
 package za.co.capitecbank.repository;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import za.co.capitecbank.entity.FraudResult;
 import za.co.capitecbank.enums.Decision;
@@ -13,5 +15,5 @@ public interface FraudResultRepository extends JpaRepository<FraudResult, Long> 
 
     List<FraudResult> findByTransaction_Customer_CustomerId(Long customerId);
 
-    List<FraudResult> findByDecisionIn(List<Decision> decisions);
+    Page<FraudResult> findByDecisionIn(List<Decision> decisions, Pageable pageable);
 }
