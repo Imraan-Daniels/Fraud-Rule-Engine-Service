@@ -10,6 +10,7 @@ spring:
     properties:
       hibernate:
         dialect: org.hibernate.dialect.H2Dialect
+        default_schema: fraud_service
   flyway:
     enabled: false
   security:
@@ -17,3 +18,9 @@ spring:
       resourceserver:
         jwt:
           issuer-uri: http://localhost:9090/test-issuer
+
+# Suppress noisy startup logs in tests
+logging:
+  level:
+    org.hibernate.SQL: WARN
+    org.springframework.security: WARN
