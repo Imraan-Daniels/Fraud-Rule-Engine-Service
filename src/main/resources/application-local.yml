@@ -7,8 +7,6 @@ spring:
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
-      # Use 'validate' once the schema is stable and Flyway owns all DDL changes.
-      # Switch to 'none' in staging/production where Flyway runs as a separate step.
       ddl-auto: validate
     show-sql: false
     properties:

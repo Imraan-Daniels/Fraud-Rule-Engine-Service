@@ -13,25 +13,6 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Core scoring logic. Category-agnostic: it receives a CategoryRuleSet and
- * a ScoringContext; it never queries the database or knows which category it
- * is evaluating.
- *
- * Two mechanisms run side by side:
- *
- *  1. Category rules fire independently and add points.
- *  2. Behavioural whitelisting cancels a rule's points when the behaviour
- *     is provably normal for this specific customer (requires 3+ active days).
- *
- * Additionally, a frequency deviation rule fires when today's count is
- * unusually high compared to the customer's personal daily average.
- *
- * Score ranges:
- *   0 –  50  → LOW    → PASS
- *  51 –  89  → MEDIUM → FLAG
- *  90 – 200  → HIGH   → BLOCK  (max raised to accommodate freq deviation)
- */
 @Component
 public class ScoringEngine {
 
@@ -40,33 +21,19 @@ public class ScoringEngine {
     private static final int LOW_MAX    = 50;
     private static final int MEDIUM_MAX = 89;
 
-    // -------------------------------------------------------------------------
-    // Context passed in by FraudService — engine never calls the DB itself
-    // -------------------------------------------------------------------------
-
     public record ScoringContext(
             BigDecimal amount,
             ZonedDateTime transactionTime,
-            long dailyFrequencyCount,       // count in same category today
-            long velocityCount,             // count in velocity window on same product
-
-            // Profile amount deviation (5th rule)
+            long dailyFrequencyCount,
+            long velocityCount,
             boolean profileRuleFired,
             int profilePoints,
-
-            // Profile frequency deviation
             boolean freqDeviationFired,
             int freqDeviationPoints,
-
-            // Behavioural whitelist flags — true means this behaviour is normal
-            boolean amountWithinNormal,     // cancels amount rule points
-            boolean frequencyWithinNormal,  // cancels frequency rule points
-            boolean timeWithinNormal        // cancels time rule points
+            boolean amountWithinNormal,
+            boolean frequencyWithinNormal,
+            boolean timeWithinNormal
     ) {}
-
-    // -------------------------------------------------------------------------
-    // Result returned to FraudService
-    // -------------------------------------------------------------------------
 
     public record ScoringResult(
             int totalScore,
@@ -78,14 +45,10 @@ public class ScoringEngine {
             boolean timeFired,
             boolean profileFired,
             List<FiredRuleDetail> firedRules,
-            List<String> whitelistedRules   // rules that fired but were cancelled
+            List<String> whitelistedRules
     ) {}
 
     public record FiredRuleDetail(String rule, int points) {}
-
-    // -------------------------------------------------------------------------
-    // Core evaluation
-    // -------------------------------------------------------------------------
 
     public ScoringResult evaluate(CategoryRuleSet ruleSet, ScoringContext ctx) {
         int score = 0;
@@ -97,12 +60,9 @@ public class ScoringEngine {
         List<FiredRuleDetail> fired       = new ArrayList<>();
         List<String>          whitelisted = new ArrayList<>();
 
-        // Rule 1: Amount
         if (ctx.amount().compareTo(ruleSet.amountLimit()) > 0) {
             if (ctx.amountWithinNormal()) {
-                // Triggered but cancelled — normal behaviour for this customer
                 whitelisted.add("AMOUNT");
-                log.debug("Amount rule triggered but whitelisted (normal for this customer)");
             } else {
                 amountFired = true;
                 score += ruleSet.amountPoints();
@@ -112,11 +72,9 @@ public class ScoringEngine {
             }
         }
 
-        // Rule 2: Frequency
         if (ctx.dailyFrequencyCount() > ruleSet.freqLimit()) {
             if (ctx.frequencyWithinNormal()) {
                 whitelisted.add("FREQUENCY");
-                log.debug("Frequency rule triggered but whitelisted (normal for this customer)");
             } else {
                 freqFired = true;
                 score += ruleSet.freqPoints();
@@ -126,7 +84,7 @@ public class ScoringEngine {
             }
         }
 
-        // Rule 3: Velocity (no whitelist — sudden burst is always suspicious)
+        // Velocity has no whitelist — a sudden burst is always suspicious regardless of history
         if (ctx.velocityCount() >= ruleSet.velocityLimit()) {
             velocityFired = true;
             score += ruleSet.velocityPoints();
@@ -135,12 +93,10 @@ public class ScoringEngine {
                     ctx.velocityCount(), ruleSet.velocityLimit(), ruleSet.velocityPoints());
         }
 
-        // Rule 4: Time-of-day
         LocalTime txTime = ctx.transactionTime().withZoneSameInstant(ZoneOffset.UTC).toLocalTime();
         if (isWithinSuspiciousWindow(txTime, ruleSet.timeStart(), ruleSet.timeEnd())) {
             if (ctx.timeWithinNormal()) {
                 whitelisted.add("TIME");
-                log.debug("Time rule triggered but whitelisted (normal hours for this customer)");
             } else {
                 timeFired = true;
                 score += ruleSet.timePoints();
@@ -150,14 +106,12 @@ public class ScoringEngine {
             }
         }
 
-        // Rule 5: Profile amount deviation
         if (ctx.profileRuleFired()) {
             score += ctx.profilePoints();
             fired.add(new FiredRuleDetail("PROFILE_AMOUNT", ctx.profilePoints()));
             log.debug("Profile amount deviation fired (+{})", ctx.profilePoints());
         }
 
-        // Rule 6: Profile frequency deviation
         if (ctx.freqDeviationFired()) {
             score += ctx.freqDeviationPoints();
             fired.add(new FiredRuleDetail("PROFILE_FREQUENCY", ctx.freqDeviationPoints()));
@@ -177,10 +131,6 @@ public class ScoringEngine {
                 ctx.profileRuleFired() || ctx.freqDeviationFired(),
                 fired, whitelisted);
     }
-
-    // -------------------------------------------------------------------------
-    // Private helpers
-    // -------------------------------------------------------------------------
 
     private RiskLevel classifyRisk(int score) {
         if (score <= LOW_MAX)    return RiskLevel.LOW;
